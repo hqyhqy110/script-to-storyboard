@@ -135,6 +135,15 @@ export function finalizeScreenplayToScriptTask(db, input) {
   const bodyText = buildBodyText(input.scenes);
   const review = buildSkeletonReview(input.doctor);
 
+  // 📝 summary 必须在所有分支之前定义，否则会触发 TDZ（Temporal Dead Zone）错误
+  // 取值优先级：concept > bodyText 第一行 > projectName，截取前 200 字符
+  const firstBody = bodyText.trim() || input.projectName;
+  const summary = (
+    input.concept?.trim() ||
+    firstBody.split(/\r?\n/).find((l) => l.trim().length)?.trim() ||
+    input.projectName
+  ).slice(0, 200);
+
   if (input.linkedScriptTaskId) {
     const existsRow = db.prepare(
       `SELECT id, project_id AS projectId FROM script_tasks WHERE id = ?`
@@ -265,12 +274,6 @@ export function finalizeScreenplayToScriptTask(db, input) {
 
   const projectId = randomUUID();
   const taskId = randomUUID();
-  const firstBody = bodyText.trim() || input.projectName;
-  const summary = (
-    input.concept?.trim() ||
-    firstBody.split(/\r?\n/).find((l) => l.trim().length)?.trim() ||
-    input.projectName
-  ).slice(0, 200);
 
   db.transaction(() => {
     db.prepare(`

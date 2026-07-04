@@ -147,7 +147,7 @@ export function updateProjectDuration(projectId, newDuration) {
  *
  * 幂等: 重复调用不会重复建 project, 会 update 现有 task 的 body 和 review.
  */
-export function finalizeToScriptTask(projectId) {
+export async function finalizeToScriptTask(projectId) {
   const rec = loadProject(projectId);
   if (!rec) throw new Error(`Project not found: ${projectId}`);
 
@@ -208,7 +208,7 @@ export function finalizeToScriptTask(projectId) {
   const step8 = getActiveVersion(projectId, 8);
   const doctor = step8?.structured;
 
-  const result = finalizeScreenplay({
+  const result = await finalizeScreenplay({
     projectName:
       rec.init.name?.trim() || rec.init.concept?.slice(0, 30) || "未命名剧本",
     duration: rec.init.duration ?? "2分钟",

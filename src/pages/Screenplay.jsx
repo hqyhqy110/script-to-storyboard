@@ -116,9 +116,12 @@ export default function Screenplay() {
   /**
    * 通过当前步骤，进入下一步
    * 🔄 对齐原始代码：通过后自动跳到下一步并触发生成
+   * 🎬 Step 8 医生通过后：调用 finalize 生成剧本任务，然后跳转到分镜页面
+   *    把 scriptTaskId 通过 URL query 传给分镜页，分镜页会自动选中该任务
    */
   const handleApprove = async () => {
     try {
+      const isLastStep = activeStep === 8
       const nextStep = activeStep < 8 ? activeStep + 1 : 9
       await zensApp.screenplay.approveStep({
         projectId: routeProjectId,
@@ -127,13 +130,29 @@ export default function Screenplay() {
         surgeryDecisions: activeStep === 8 ? surgeryDecisions : undefined,
       })
 
+      // Step 7 / Step 8 通过后桥接：把八步产出写入 script_tasks 表
       if (activeStep === 7 || activeStep === 8) {
         try {
-          await zensApp.screenplay.finalizeToScriptTask({
+          const finalizeResult = await zensApp.screenplay.finalizeToScriptTask({
             projectId: routeProjectId,
           })
+          // 🎬 Step 8 是最后一步，通过后跳到分镜页面，自动带上 taskId
+          if (isLastStep) {
+            const scriptTaskId = finalizeResult?.scriptTaskId || finalizeResult?.taskId
+            if (scriptTaskId) {
+              navigate(`/seedance?taskId=${encodeURIComponent(scriptTaskId)}`)
+            } else {
+              navigate('/seedance')
+            }
+            return
+          }
         } catch (e) {
           console.warn('[workbench] finalize-to-script-task failed:', e)
+          // 即使 finalize 失败，Step 8 也跳到分镜页让用户继续
+          if (isLastStep) {
+            navigate('/seedance')
+            return
+          }
         }
       }
 
@@ -143,6 +162,7 @@ export default function Screenplay() {
         setSelfcheckResult(null)
         loadProject(true)
       } else {
+        // 兜底：理论上不会走到这里（Step 8 已经在上面 return 了）
         setActiveStep(8)
         setStreamText('')
         setSelfcheckResult(null)
@@ -150,6 +170,31 @@ export default function Screenplay() {
       }
     } catch (err) {
       setError('通过失败: ' + (err.message || err))
+    }
+  }
+
+  /**
+   * 🎬 跳转到分镜页面（已通过 Step 8 的项目用）
+   * 调用 finalize 确保 script_task 存在，然后带 taskId 跳转
+   */
+  const handleGoToSeedance = async () => {
+    try {
+      let scriptTaskId = null
+      try {
+        const finalizeResult = await zensApp.screenplay.finalizeToScriptTask({
+          projectId: routeProjectId,
+        })
+        scriptTaskId = finalizeResult?.scriptTaskId || finalizeResult?.taskId || null
+      } catch (e) {
+        console.warn('[workbench] finalize-to-script-task failed:', e)
+      }
+      if (scriptTaskId) {
+        navigate(`/seedance?taskId=${encodeURIComponent(scriptTaskId)}`)
+      } else {
+        navigate('/seedance')
+      }
+    } catch (err) {
+      setError('跳转分镜失败: ' + (err.message || err))
     }
   }
 
@@ -500,7 +545,14 @@ export default function Screenplay() {
 
                 {!isStepApproved && activeStep <= 8 && (
                   <button className="btn btn-success" onClick={handleApprove}>
-                    ✅ 通过并进入下一步
+                    {activeStep === 8 ? '✅ 通过并跳转到分镜' : '✅ 通过并进入下一步'}
+                  </button>
+                )}
+
+                {/* 🎬 Step 8 已通过 → 显示前往分镜按钮（让用户能从已完成的项目直接进入分镜） */}
+                {activeStep === 8 && isStepApproved && (
+                  <button className="btn btn-primary" onClick={handleGoToSeedance}>
+                    🎬 前往分镜
                   </button>
                 )}
 

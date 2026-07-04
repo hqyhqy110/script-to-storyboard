@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { zensApp } from '../lib/zensApp'
 
 /**
@@ -23,8 +24,12 @@ const UNIT_STATUS_MAP = {
 }
 
 export default function Seedance() {
+  // 📨 读取 URL query 参数（从 Screenplay Step 8 跳转过来时带 taskId）
+  const [searchParams, setSearchParams] = useSearchParams()
+  const initialTaskId = searchParams.get('taskId') || ''
+
   const [tasks, setTasks] = useState([])
-  const [selectedTaskId, setSelectedTaskId] = useState('')
+  const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
 
@@ -39,11 +44,40 @@ export default function Seedance() {
   const [showUnitHint, setShowUnitHint] = useState(true)
 
   // 🚀 快速分镜模式
-  const [quickMode, setQuickMode] = useState(false)
-  const [quickConcept, setQuickConcept] = useState('')
-  const [quickDescription, setQuickDescription] = useState('')
-  const [quickDuration, setQuickDuration] = useState('180')
-  const [quickGenre, setQuickGenre] = useState('')
+  // 💾 输入内容持久化到 localStorage，避免切换页面后丢失
+  // 🎬 如果从 Screenplay Step 8 跳转过来（URL 带 taskId），强制使用标准模式
+  const QUICK_DRAFT_KEY = 'seedance_quick_draft'
+  const loadQuickDraft = () => {
+    try {
+      const saved = localStorage.getItem(QUICK_DRAFT_KEY)
+      if (saved) {
+        const obj = JSON.parse(saved)
+        return {
+          quickConcept: obj.quickConcept || '',
+          quickDescription: obj.quickDescription || '',
+          quickDuration: obj.quickDuration || '180',
+          quickGenre: obj.quickGenre || '',
+          // URL 带 taskId 时强制标准模式
+          quickMode: initialTaskId ? false : !!obj.quickMode,
+        }
+      }
+    } catch (_) {}
+    return { quickConcept: '', quickDescription: '', quickDuration: '180', quickGenre: '', quickMode: false }
+  }
+  const initialDraft = loadQuickDraft()
+  const [quickMode, setQuickMode] = useState(initialDraft.quickMode)
+  const [quickConcept, setQuickConcept] = useState(initialDraft.quickConcept)
+  const [quickDescription, setQuickDescription] = useState(initialDraft.quickDescription)
+  const [quickDuration, setQuickDuration] = useState(initialDraft.quickDuration)
+  const [quickGenre, setQuickGenre] = useState(initialDraft.quickGenre)
+
+  // 💾 快速模式输入内容变化时自动保存到 localStorage
+  useEffect(() => {
+    const draft = { quickConcept, quickDescription, quickDuration, quickGenre, quickMode }
+    try {
+      localStorage.setItem(QUICK_DRAFT_KEY, JSON.stringify(draft))
+    } catch (_) {}
+  }, [quickConcept, quickDescription, quickDuration, quickGenre, quickMode])
 
   // 🎬 FloobyNooby 15步流水线状态
   const [refineLoading, setRefineLoading] = useState(false)
@@ -63,6 +97,7 @@ export default function Seedance() {
   /**
    * 加载剧本任务列表
    * 📋 从 projects 表获取数据，每个 project 只取最新的那个 script_task（避免一个项目显示多次）
+   * 🎬 如果 URL query 里有 taskId，自动选中并清掉 query（避免刷新后又重新加载）
    */
   const loadTasks = useCallback(async () => {
     try {
@@ -85,11 +120,19 @@ export default function Seedance() {
         }
       }
       setTasks(scriptTasks)
-      if (scriptTasks.length > 0 && !selectedTaskId) {
+      // 优先使用 URL 里的 taskId（从 Screenplay 跳转过来）
+      const urlTaskId = searchParams.get('taskId')
+      if (urlTaskId) {
+        setSelectedTaskId(urlTaskId)
+        // 清掉 URL query，避免刷新页面又触发自动加载
+        // 用 replace 避免在历史记录里留下带 taskId 的 URL
+        searchParams.delete('taskId')
+        setSearchParams(searchParams, { replace: true })
+      } else if (scriptTasks.length > 0 && !selectedTaskId) {
         setSelectedTaskId(scriptTasks[0].taskId)
       }
     } catch (_) {}
-  }, [selectedTaskId])
+  }, [selectedTaskId, searchParams, setSearchParams])
 
   useEffect(() => {
     loadTasks()

@@ -687,9 +687,10 @@ app.post("/api/screenplay/update-duration", (req, res) => {
   }
 });
 
-app.post("/api/screenplay/finalize-to-script-task", (req, res) => {
+app.post("/api/screenplay/finalize-to-script-task", async (req, res) => {
   try {
-    res.json(screenplayService.finalizeToScriptTask(req.body.projectId));
+    const result = await screenplayService.finalizeToScriptTask(req.body.projectId);
+    res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
